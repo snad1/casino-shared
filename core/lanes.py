@@ -77,6 +77,9 @@ def default_lane_name(lane: int) -> str:
 def lane_registry(cfg: dict) -> dict:
     """Every configured lane as {id: {"name", "enabled", "overrides"}}, ids 1..LANE_ID_MAX.
 
+    A lane stopped by hand also carries "stopped": True, kept only while set so a config
+    that never stopped a lane is written as before.
+
     Reads `lanes.items`; a config written before lanes had names (`lanes.count` plus
     `lanes.overrides`) reads as lanes 1..count enabled, and lanes that only have overrides
     above the count as disabled, so both shapes behave the same. Lane 1 is always enabled.
@@ -99,6 +102,8 @@ def lane_registry(cfg: dict) -> dict:
                 "enabled": bool(entry.get("enabled", True)),
                 "overrides": dict(entry.get("overrides") or {}),
             }
+            if entry.get("stopped") is True:
+                reg[lane]["stopped"] = True
     else:
         try:
             count = max(1, min(LANES_MAX, int(block.get("count") or 1)))
@@ -130,6 +135,20 @@ def lanes_max(cfg: dict) -> int:
 def lane_ids(cfg: dict) -> List[int]:
     """Every registry lane id, enabled or not, in order."""
     return sorted(lane_registry(cfg))
+
+
+def autostart_lane_ids(cfg: dict) -> List[int]:
+    """Enabled lanes not stopped by hand: the ones a bot start or restart brings up."""
+    return sorted(lane for lane, entry in lane_registry(cfg).items()
+                  if entry["enabled"] and not entry.get("stopped"))
+
+
+def set_lane_stopped(reg: dict, lane: int, stopped: bool) -> None:
+    """Mark lane `lane` of `reg` stopped by hand, or clear the mark."""
+    if stopped:
+        reg[lane]["stopped"] = True
+    else:
+        reg[lane].pop("stopped", None)
 
 
 def lane_name(cfg: dict, lane: int) -> str:
@@ -208,6 +227,7 @@ def set_enabled_count(reg: dict, count: int, next_id: int) -> int:
     for lane in sorted(reg):
         if need > 0 and not reg[lane]["enabled"]:
             reg[lane]["enabled"] = True
+            set_lane_stopped(reg, lane, False)
             need -= 1
     while need > 0:
         if next_id > LANE_ID_MAX:

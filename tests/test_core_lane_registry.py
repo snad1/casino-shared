@@ -6,9 +6,10 @@ import stat
 import pytest
 
 from shared.core.lanes import (
-    LANE_ID_MAX, LANE_NAME_HELP, LANES_MAX, default_lane_name, lane_file_ids, lane_ids,
-    lane_name, lane_overrides, lane_path, lane_registry, lanes_count, lanes_max, next_lane_id,
-    registry_block, request_drain, set_enabled_count, split_registry_pairs, take_drain,
+    LANE_ID_MAX, LANE_NAME_HELP, LANES_MAX, autostart_lane_ids, default_lane_name,
+    lane_file_ids, lane_ids, lane_name, lane_overrides, lane_path, lane_registry, lanes_count,
+    lanes_max, next_lane_id, registry_block, request_drain, set_enabled_count,
+    set_lane_stopped, split_registry_pairs, take_drain,
 )
 
 FORBIDDEN = {"api_key", "currency"}
@@ -119,6 +120,33 @@ def test_disabled_lanes_come_back_first_then_new_ids():
     reg = _reg(1, 2, off=(3,))
     assert set_enabled_count(reg, 4, 5) == 6
     assert {k: v["enabled"] for k, v in reg.items()} == {1: True, 2: True, 3: True, 5: True}
+
+
+def test_a_lane_stopped_by_hand_stays_out_of_autostart_until_cleared():
+    cfg = {"lanes": {"items": {
+        "1": {"name": "main"},
+        "8": {"name": "eight", "stopped": True},
+        "10": {"name": "ten", "stopped": "yes"},
+        "12": {"name": "twelve", "enabled": False},
+    }}}
+    reg = lane_registry(cfg)
+    assert reg[8]["stopped"] is True and "stopped" not in reg[10]
+    assert autostart_lane_ids(cfg) == [1, 10]
+    assert lanes_count(cfg) == 3
+
+    set_lane_stopped(reg, 10, True)
+    set_lane_stopped(reg, 8, False)
+    written = {"lanes": registry_block(cfg, reg, 13)}
+    assert autostart_lane_ids(written) == [1, 8]
+    assert "stopped" not in written["lanes"]["items"]["8"]
+    assert written["lanes"]["items"]["10"]["stopped"] is True
+
+
+def test_a_lane_enabled_again_by_the_count_is_no_longer_stopped():
+    reg = _reg(1, 2, off=(3,))
+    set_lane_stopped(reg, 3, True)
+    set_enabled_count(reg, 3, 4)
+    assert reg[3]["enabled"] is True and "stopped" not in reg[3]
 
 
 def test_lowering_the_count_disables_the_highest_ids_and_keeps_lane_one():

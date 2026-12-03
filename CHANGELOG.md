@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.15.0 - a lane stopped by hand stays stopped (2026-12-03)
+
+- `core/lanes.py`: a registry lane may carry `"stopped": true`, set when the owner stops that one lane. The key is written only while set, so a config that never stopped a lane reads and writes as before.
+- New `autostart_lane_ids(cfg)`: the enabled lanes not stopped by hand, the ones a bot start or restart brings up. New `set_lane_stopped(reg, lane, stopped)` sets or clears the mark.
+- `set_enabled_count` clears the mark on a lane it enables again, so `lanes N` starts it as before.
+
+**Tests**: `tests/test_core_lane_registry.py` (the mark is read only when true, stays out of autostart until cleared, is written only while set, and is cleared when the count enables the lane again).
+
 ## v0.14.0 - bet purge that never locks a running bot out (2026-11-27)
 
 - `core/database.py`: new `purge_live_bets(db_path, bet_age_days=1, batch=5000)`. It deletes bet rows older than the cutoff in short transactions and never runs `VACUUM`, so other processes writing the same database (one per lane) are not refused with `database is locked`. Freed pages are reused by SQLite.
