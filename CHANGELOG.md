@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.16.0 - lanes run from named presets (2026-12-05)
+
+- `core/lanes.py`: a config may hold `presets: {name: {key: value}}`, and a registry lane may carry `"preset": name` (lane 1 too).
+  - `preset_block(cfg)` reads the well-formed presets.
+  - `lane_preset(cfg, lane)` gives a lane's preset, or None when it has none or the preset is gone.
+  - `lane_source(cfg, lane, forbidden)` gives what a lane sets on top of Base: its preset, then its own overrides.
+  - `preset_users(cfg, name)` lists the lanes on a preset.
+- `lane_config` and `lane_account` merge Base, then the preset, then the overrides. A base bet from a preset is never split. A config without presets reads exactly as before.
+- `split_registry_pairs(pairs, presets=True)` splits `preset.NAME.KEY=VALUE` and `preset.NAME=delete` into `block["presets"]`, and accepts `laneK.preset=NAME` for every lane, lane 1 included. Without `presets`, these pairs go to the bot's own parser as before, so a bot without presets refuses them.
+- New constants: `PRESET_NAME_RE`, `PRESET_NAME_HELP`, `PRESETS_MAX` (50) and `PRESET_DELETE`.
+
+**Tests**: `tests/test_core_lane_presets.py` (new): merge order, forbidden keys, missing preset, account, no split, parser forms and refusals, and a bot without presets.
+
 ## v0.15.0 - a lane stopped by hand stays stopped (2026-12-03)
 
 - `core/lanes.py`: a registry lane may carry `"stopped": true`, set when the owner stops that one lane. The key is written only while set, so a config that never stopped a lane reads and writes as before.

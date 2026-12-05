@@ -12,7 +12,7 @@ as plain values, so the logic exists once for every casino.
 
 import os
 import re
-from typing import Iterable, List, Optional, Tuple
+from collections.abc import Iterable
 
 LANES_MAX = 10
 # Lane ids a registry may hold; at most `lanes.max` (default LANES_MAX) are enabled at once.
@@ -30,6 +30,12 @@ LANE_BUDGET_REASON = "Lane budget exceeded"
 
 # `config-set laneK.key=<one of these>` removes the override.
 LANE_UNSET_VALUES = ("default", "unset", "inherit")
+
+# A preset is a named set of lane settings that any lane, lane 1 included, may run from.
+PRESET_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+PRESET_NAME_HELP = "preset name must be 1-32 characters: a-z, 0-9, _ or -, starting with a letter or digit"
+PRESETS_MAX = 50
+PRESET_DELETE = "delete"
 
 # v2.36.0: how lanes share the money (`lanes.split`, shared by all lanes).
 #   none   → every lane uses the full base bet, no lane budget (default)
@@ -58,7 +64,7 @@ def lane_path(path: str, lane: int) -> str:
     return f"{root}.lane{lane}{ext}"
 
 
-def lane_file_ids(path: str) -> List[int]:
+def lane_file_ids(path: str) -> list[int]:
     """Lane ids that have a file next to `path` (lane 1 = `path`, lane K = its .laneK twin)."""
     import glob
     root, ext = os.path.splitext(path)
@@ -104,6 +110,9 @@ def lane_registry(cfg: dict) -> dict:
             }
             if entry.get("stopped") is True:
                 reg[lane]["stopped"] = True
+            preset = entry.get("preset")
+            if isinstance(preset, str) and PRESET_NAME_RE.match(preset):
+                reg[lane]["preset"] = preset
     else:
         try:
             count = max(1, min(LANES_MAX, int(block.get("count") or 1)))
@@ -132,12 +141,12 @@ def lanes_max(cfg: dict) -> int:
         return LANES_MAX
 
 
-def lane_ids(cfg: dict) -> List[int]:
+def lane_ids(cfg: dict) -> list[int]:
     """Every registry lane id, enabled or not, in order."""
     return sorted(lane_registry(cfg))
 
 
-def autostart_lane_ids(cfg: dict) -> List[int]:
+def autostart_lane_ids(cfg: dict) -> list[int]:
     """Enabled lanes not stopped by hand: the ones a bot start or restart brings up."""
     return sorted(lane for lane, entry in lane_registry(cfg).items()
                   if entry["enabled"] and not entry.get("stopped"))
@@ -156,12 +165,16 @@ def lane_name(cfg: dict, lane: int) -> str:
     return entry["name"] if entry else default_lane_name(lane)
 
 
-def split_registry_pairs(pairs: List[str]) -> Tuple[List[str], dict, dict]:
+def split_registry_pairs(pairs: list[str], presets: bool = False) -> tuple[list[str], dict, dict]:
     """Split config-set pairs for a bot with a lane registry into (base, {lane: [pairs]}, block).
 
     `block` holds the lanes-wide settings given: "count" (lanes=N), "split" (lane_split) and
     "max" (lanes_max). The count is checked against the owner limit by the caller. Pairs
     without "=" go to base so the bot's own parser reports them.
+
+    With `presets`, "preset.NAME.key=value" and "preset.NAME=delete" go to block["presets"]
+    as {name: [pairs] or "delete"}, and "laneK.preset=NAME" (lane 1 too) to that lane's
+    pairs. A bot without presets leaves them to its own parser, which refuses them.
     """
     base, per_lane, block = [], {}, {}
     for pair in pairs:
@@ -171,7 +184,17 @@ def split_registry_pairs(pairs: List[str]) -> Tuple[List[str], dict, dict]:
         key, val = pair.split("=", 1)
         key = key.strip().lower()
         m = re.match(r"^lane(\d+)\.(.+)$", key)
-        if key in ("lanes", "lanes_max"):
+        p = re.match(r"^preset\.([^.]+)(?:\.(.+))?$", key) if presets else None
+        if p:
+            _add_preset_pair(block.setdefault("presets", {}), p.group(1), p.group(2), val)
+        elif presets and m and m.group(2) == "preset":
+            lane, name = int(m.group(1)), val.strip().lower()
+            if not 1 <= lane <= LANE_ID_MAX:
+                raise ValueError(f"lanes are 1-{LANE_ID_MAX}, got lane{lane}")
+            if name not in LANE_UNSET_VALUES and not PRESET_NAME_RE.match(name):
+                raise ValueError(PRESET_NAME_HELP)
+            per_lane.setdefault(lane, []).append(f"preset={name}")
+        elif key in ("lanes", "lanes_max"):
             try:
                 n = int(val.strip())
             except ValueError:
@@ -203,6 +226,53 @@ def split_registry_pairs(pairs: List[str]) -> Tuple[List[str], dict, dict]:
         else:
             base.append(pair)
     return base, per_lane, block
+
+
+def _add_preset_pair(presets: dict, name: str, key: str | None, val: str) -> None:
+    if not PRESET_NAME_RE.match(name):
+        raise ValueError(PRESET_NAME_HELP)
+    if key is None:
+        if val.strip().lower() != PRESET_DELETE:
+            raise ValueError(f"preset.{name} takes only {PRESET_DELETE}; "
+                             f"set a field with preset.{name}.KEY=VALUE")
+        presets[name] = PRESET_DELETE
+        return
+    if key in ("preset", "name", "lane_split", "lanes", "lanes_max"):
+        raise ValueError(f"{key} can't be part of a preset")
+    if presets.get(name) == PRESET_DELETE:
+        raise ValueError(f"preset {name} is both changed and deleted")
+    presets.setdefault(name, []).append(f"{key}={val}")
+
+
+def preset_block(cfg: dict) -> dict:
+    """Every saved preset as {name: {key: value}}; a bad name or entry is skipped."""
+    block = cfg.get("presets") if isinstance(cfg, dict) else None
+    if not isinstance(block, dict):
+        return {}
+    return {name: dict(values) for name, values in block.items()
+            if isinstance(name, str) and PRESET_NAME_RE.match(name) and isinstance(values, dict)}
+
+
+def lane_preset(cfg: dict, lane: int) -> str | None:
+    """The preset lane `lane` runs from, or None for Base (also when its preset is gone)."""
+    name = (lane_registry(cfg).get(lane) or {}).get("preset")
+    return name if name in preset_block(cfg) else None
+
+
+def lane_source(cfg: dict, lane: int, forbidden: Iterable[str]) -> dict:
+    """What lane `lane` sets on top of Base: its preset's values, then its own overrides."""
+    forbidden = set(forbidden)
+    name = lane_preset(cfg, lane)
+    values = preset_block(cfg)[name] if name else {}
+    merged = {k: v for k, v in values.items() if k not in forbidden}
+    merged.update(lane_overrides(cfg, lane, forbidden))
+    return merged
+
+
+def preset_users(cfg: dict, name: str) -> list[int]:
+    """Lanes (enabled or not) that run from preset `name`."""
+    return [lane for lane, entry in sorted(lane_registry(cfg).items())
+            if entry.get("preset") == name]
 
 
 def next_lane_id(cfg: dict, reg: dict) -> int:
@@ -238,8 +308,8 @@ def set_enabled_count(reg: dict, count: int, next_id: int) -> int:
     return next_id
 
 
-def registry_block(cfg: dict, reg: dict, next_id: int, split: Optional[str] = None,
-                   lanes_max: Optional[int] = None) -> dict:
+def registry_block(cfg: dict, reg: dict, next_id: int, split: str | None = None,
+                   lanes_max: int | None = None) -> dict:
     """The `lanes` block to write: split, the owner limit when set, next_id and the items."""
     block = {"split": split if split is not None else lane_split(cfg)}
     limit = lanes_max if lanes_max is not None else _lanes_block(cfg).get("max")
@@ -252,8 +322,9 @@ def registry_block(cfg: dict, reg: dict, next_id: int, split: Optional[str] = No
 
 def lane_account(cfg: dict, lane: int, forbidden: Iterable[str],
                  default_key: str = "default") -> tuple:
-    """(key_ref, currency, proxy, proxy_ref) lane `lane` bets with: base values, then its overrides."""
-    merged = {**cfg, **lane_overrides(cfg, lane, forbidden)}
+    """(key_ref, currency, proxy, proxy_ref) lane `lane` bets with: base values, then its preset
+    and overrides."""
+    merged = {**cfg, **lane_source(cfg, lane, forbidden)}
     return (merged.get("key_ref") or default_key, merged.get("currency"),
             merged.get("proxy"), merged.get("proxy_ref"))
 
@@ -286,7 +357,7 @@ def request_drain(path: str, lane: int, action: str) -> None:
         f.write(action)
 
 
-def take_drain(path: str, lane: int) -> Optional[str]:
+def take_drain(path: str, lane: int) -> str | None:
     """The request waiting for lane `lane`, deleted before it is returned; None when there is none.
 
     Deleting first means a lane that fails to come back never loops on its request. An
@@ -301,7 +372,7 @@ def take_drain(path: str, lane: int) -> Optional[str]:
     return action
 
 
-def validate_lane(lane: Optional[int]) -> int:
+def validate_lane(lane: int | None) -> int:
     """`--lane` value → lane number (None = 1); outside 1..LANES_MAX raises."""
     lane = 1 if lane is None else int(lane)
     if not 1 <= lane <= LANES_MAX:
@@ -341,17 +412,17 @@ def split_bet_divisor(lanes: int, mode: str) -> int:
 
 
 def lane_config(cfg: dict, lane: int, forbidden: Iterable[str],
-                min_bet: float = 0) -> Tuple[dict, Optional[str]]:
-    """Base config + this lane's overrides + the bet split (v2.36.0), divided among the
-    enabled lanes on the same account.
+                min_bet: float = 0) -> tuple[dict, str | None]:
+    """Base config + this lane's preset and overrides + the bet split (v2.36.0), divided among
+    the enabled lanes on the same account.
 
-    A lane with its own base_bet override keeps that exact value: the user
-    already sized it. A split bet that would round to 0 or fall below the
+    A lane whose base_bet comes from its preset or its own override keeps that exact value:
+    the user already sized it. A split bet that would round to 0 or fall below the
     service's min_bet (0 = no minimum) stays full, and the second value is a
     warning for the caller to log (else None).
     """
     forbidden = set(forbidden)
-    ov = lane_overrides(cfg, lane, forbidden)
+    ov = lane_source(cfg, lane, forbidden)
     merged = {**cfg, **ov}
     if "base_bet" in merged:
         merged["base_bet"], note = split_base_bet(
@@ -362,7 +433,7 @@ def lane_config(cfg: dict, lane: int, forbidden: Iterable[str],
 
 
 def split_base_bet(base, lanes: int, mode: str, has_override: bool,
-                   min_bet: float = 0) -> Tuple[object, Optional[str]]:
+                   min_bet: float = 0) -> tuple[object, str | None]:
     """This lane's base bet under the bet split (v2.36.0) → (bet, note|None).
 
     A lane's own base_bet override is never divided, and one lane (or a mode
@@ -382,7 +453,7 @@ def split_base_bet(base, lanes: int, mode: str, has_override: bool,
     return split, None
 
 
-def split_lane_pairs(pairs: List[str]) -> Tuple[List[str], dict, Optional[int], Optional[str]]:
+def split_lane_pairs(pairs: list[str]) -> tuple[list[str], dict, int | None, str | None]:
     """Split config-set pairs into (base, {lane: [pairs]}, lanes_count|None, split|None).
 
     Handles "lanes=N", "lane_split=MODE" and "laneK.key=value". Pairs without
@@ -429,15 +500,15 @@ def check_lane_keys(keys: Iterable[str], forbidden: Iterable[str]) -> None:
             raise ValueError(f"{k} can't differ per lane (shared by all lanes)")
 
 
-def lane_share(balance: float, lanes: int, mode: str) -> Optional[float]:
+def lane_share(balance: float, lanes: int, mode: str) -> float | None:
     """This lane's share of the balance at bot start; None = no budget guard."""
     if split_budget_on(lanes, mode) and balance > 0:
         return balance / lanes
     return None
 
 
-def lane_equity(share: Optional[float], run_profit: float,
-                profit: float) -> Optional[float]:
+def lane_equity(share: float | None, run_profit: float,
+                profit: float) -> float | None:
     """Money the lane may still risk: share + its result so far. None = no split."""
     if share is None:
         return None
@@ -445,7 +516,7 @@ def lane_equity(share: Optional[float], run_profit: float,
 
 
 def lane_budget_exceeded(next_bet: float,
-                         equity: Optional[float]) -> Tuple[bool, str]:
+                         equity: float | None) -> tuple[bool, str]:
     """(True, stop reason) when the next bet is larger than the lane equity."""
     if equity is not None and next_bet > equity:
         return True, (f"{LANE_BUDGET_REASON} (next bet {next_bet:.8f}, "
