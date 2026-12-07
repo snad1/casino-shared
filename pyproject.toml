@@ -4,15 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "casino-shared"
-version = "0.17.0"
+version = "0.18.0"
 description = "Shared library for casino auto-betting bots"
 requires-python = ">=3.10"
 dependencies = [
-    "fastapi",
-    "python-jose[cryptography]",
-    "psutil",
-    "jinja2",
-    "python-multipart>=0.0.18",
     "cryptography>=41",
 ]
 
@@ -31,14 +26,10 @@ dev = [
 packages = [
     "shared",
     "shared.core",
-    "shared.web",
-    "shared.web.routes",
     "shared.tg",
 ]
 
 [tool.setuptools.package-dir]
 "shared" = "."
 "shared.core" = "core"
-"shared.web" = "web"
-"shared.web.routes" = "web/routes"
 "shared.tg" = "tg"
