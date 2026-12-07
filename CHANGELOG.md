@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.17.0 - the dashboard sign-in link moves here (2026-12-07)
+
+- `tg/dashboard_link.py` (new, stdlib only): the Telegram `/web` link that signs a user into the dashboard, moved from wolfbet so all six bots send the same link. `secret_problem(secret)` says why a secret can't sign (too short, too few distinct characters, a placeholder), `sign(secret, uid, link_id, exp)` makes the token and `login_url(base, secret, uid)` makes a one-use link that expires in five minutes, with the token in the URL fragment.
+
+**Tests**: `tests/test_tg_dashboard_link.py` (new): the golden token from `fixtures/tg_login_v1/` (a checksummed copy of the dashboard's contract fixture), the link shape and expiry, unique link ids, weak and strong secrets.
+
 ## v0.16.0 - lanes run from named presets (2026-12-05)
 
 - `core/lanes.py`: a config may hold `presets: {name: {key: value}}`, and a registry lane may carry `"preset": name` (lane 1 too).
