@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.18.0 - the old web helpers are removed (2026-12-07)
+
+- `web/` is deleted (`shared.web`: auth, settings, database, bot_db, services, websocket and the auth routes). All six bots dropped their old web admin; the casino dashboard replaces it.
+- `fastapi`, `python-jose`, `jinja2`, `python-multipart` and `psutil` are no longer dependencies; only `cryptography` stays.
+- **Breaking:** a bot checkout that still has `web/` fails to import `shared.web`. Update every bot to its "old web is removed" release before installing this one.
+- **Rollback:** revert this commit; bots on `@main` get the old package on their next update.
+
+**Tests**: the six `tests/test_web_*.py` files are deleted with the code.
+
 ## v0.17.0 - the dashboard sign-in link moves here (2026-12-07)
 
 - `tg/dashboard_link.py` (new, stdlib only): the Telegram `/web` link that signs a user into the dashboard, moved from wolfbet so all six bots send the same link. `secret_problem(secret)` says why a secret can't sign (too short, too few distinct characters, a placeholder), `sign(secret, uid, link_id, exp)` makes the token and `login_url(base, secret, uid)` makes a one-use link that expires in five minutes, with the token in the URL fragment.
