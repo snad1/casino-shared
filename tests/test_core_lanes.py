@@ -9,14 +9,28 @@ and the DB lane tag.
 import sqlite3
 
 import pytest
-
 from shared.core.database import SESSIONS_SCHEMA, ensure_sessions_lane
 from shared.core.lanes import (
-    LANE_BUDGET_REASON, LANE_SPLIT_HELP, LANE_SPLIT_MODES, LANE_UNSET_VALUES,
-    LANES_MAX, check_lane_keys, lane_budget_exceeded, lane_config, lane_equity,
-    lane_overrides, lane_path, lane_share, lane_split, lanes_count,
-    recommend_lanes, split_base_bet, split_bet_divisor, split_budget_on,
-    split_lane_pairs, validate_lane,
+    LANE_BUDGET_REASON,
+    LANE_SPLIT_HELP,
+    LANE_SPLIT_MODES,
+    LANE_UNSET_VALUES,
+    LANES_MAX,
+    check_lane_keys,
+    lane_budget_exceeded,
+    lane_config,
+    lane_equity,
+    lane_overrides,
+    lane_path,
+    lane_share,
+    lane_split,
+    lanes_count,
+    recommend_lanes,
+    split_base_bet,
+    split_bet_divisor,
+    split_budget_on,
+    split_lane_pairs,
+    validate_lane,
 )
 from shared.core.stats import stats_date_window
 
@@ -92,9 +106,9 @@ class TestCountAndSplit:
 
 
 class TestOverrides:
-    def test_lane_one_has_none(self):
-        cfg = _cfg({"count": 2, "overrides": {"1": {"max_wins": 1}}})
-        assert lane_overrides(cfg, 1, FORBIDDEN) == {}
+    def test_lane_one_has_its_own(self):
+        cfg = _cfg({"count": 2, "overrides": {"1": {"max_wins": 1, "currency": "btc"}}})
+        assert lane_overrides(cfg, 1, FORBIDDEN) == {"max_wins": 1}
 
     def test_lane_k_hit_and_forbidden_dropped(self):
         cfg = _cfg({"count": 3, "overrides": {"2": {"max_wins": 3, "currency": "btc"}}})
