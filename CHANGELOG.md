@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.19.0 - lane 1 takes its own values (2026-12-08)
+
+- `lane_overrides` now reads lane 1's own overrides, so lane 1 runs Base, then its preset, then its own values, like every other lane.
+- `split_registry_pairs` accepts `lane1.key=value`.
+- Live configs hold no lane 1 overrides today, so no lane changes until one is set.
+- **Rollback:** revert this commit. Lane 1 overrides written in the meantime are then ignored again.
+
+**Tests**: lane 1's own value beats its preset; `lane1.key` splits to lane 1; `lane0` is refused.
+
 ## v0.18.0 - the old web helpers are removed (2026-12-07)
 
 - `web/` is deleted (`shared.web`: auth, settings, database, bot_db, services, websocket and the auth routes). All six bots dropped their old web admin; the casino dashboard replaces it.

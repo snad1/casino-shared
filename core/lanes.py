@@ -217,9 +217,8 @@ def split_registry_pairs(pairs: list[str], presets: bool = False) -> tuple[list[
             per_lane.setdefault(lane, []).append(f"name={name}")
         elif m:
             lane = int(m.group(1))
-            if not 2 <= lane <= LANE_ID_MAX:
-                raise ValueError(f"lane overrides are for lanes 2-{LANE_ID_MAX} "
-                                 f"(lane 1 uses the base config), got lane{lane}")
+            if not 1 <= lane <= LANE_ID_MAX:
+                raise ValueError(f"lanes are 1-{LANE_ID_MAX}, got lane{lane}")
             if m.group(2) == "lane_split":
                 raise ValueError("lane_split can't differ per lane (shared by all lanes)")
             per_lane.setdefault(lane, []).append(f"{m.group(2)}={val}")
@@ -393,9 +392,7 @@ def lane_split(cfg: dict) -> str:
 
 
 def lane_overrides(cfg: dict, lane: int, forbidden: Iterable[str]) -> dict:
-    """Per-lane override dict without forbidden keys (lane 1 has none)."""
-    if lane <= 1:
-        return {}
+    """Per-lane override dict without forbidden keys."""
     ov = (lane_registry(cfg).get(lane) or {}).get("overrides") or {}
     forbidden = set(forbidden)
     return {k: v for k, v in ov.items() if k not in forbidden}

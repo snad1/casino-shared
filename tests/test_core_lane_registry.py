@@ -4,12 +4,27 @@ import os
 import stat
 
 import pytest
-
 from shared.core.lanes import (
-    LANE_ID_MAX, LANE_NAME_HELP, LANES_MAX, autostart_lane_ids, default_lane_name,
-    lane_file_ids, lane_ids, lane_name, lane_overrides, lane_path, lane_registry, lanes_count,
-    lanes_max, next_lane_id, registry_block, request_drain, set_enabled_count,
-    set_lane_stopped, split_registry_pairs, take_drain,
+    LANE_ID_MAX,
+    LANE_NAME_HELP,
+    LANES_MAX,
+    autostart_lane_ids,
+    default_lane_name,
+    lane_file_ids,
+    lane_ids,
+    lane_name,
+    lane_overrides,
+    lane_path,
+    lane_registry,
+    lanes_count,
+    lanes_max,
+    next_lane_id,
+    registry_block,
+    request_drain,
+    set_enabled_count,
+    set_lane_stopped,
+    split_registry_pairs,
+    take_drain,
 )
 
 FORBIDDEN = {"api_key", "currency"}
@@ -100,7 +115,7 @@ def test_registry_pairs_split_into_base_lanes_and_lane_wide_settings():
     ("lanes=0", f"lanes must be 1-{LANE_ID_MAX}, got 0"),
     ("lanes_max=x", f"lanes_max must be an integer 1-{LANE_ID_MAX}, got 'x'"),
     ("lane_split=half", "lane_split must be one of none, budget, bet, both, got 'half'"),
-    ("lane1.multiplier=3", "lane overrides are for lanes 2-99 (lane 1 uses the base config), got lane1"),
+    ("lane0.multiplier=3", "lanes are 1-99, got lane0"),
     ("lane100.name=x", "lanes are 1-99, got lane100"),
     ("lane2.name=bad/name", LANE_NAME_HELP),
     ("lane2.lane_split=bet", "lane_split can't differ per lane (shared by all lanes)"),

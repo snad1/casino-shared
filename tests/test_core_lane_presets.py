@@ -56,6 +56,16 @@ def test_a_lane_runs_from_its_preset_then_its_own_overrides():
                                                "key_ref": "snad", "game": "limbo-auto"}
 
 
+def test_lane_1_own_values_go_on_top_of_its_preset():
+    cfg = {**CFG, "lanes": {"items": {"1": {"name": "Lane 1", "preset": "dice-2gale",
+                                            "overrides": {"base_bet": 0.00000258, "purge_days": 1}}}}}
+    lane1 = lane_config(cfg, 1, FORBIDDEN)[0]
+    assert (lane1["base_bet"], lane1["loss_mult"]) == (0.00000258, 1.5)
+    assert "purge_days" not in lane_source(cfg, 1, FORBIDDEN)
+    assert split_registry_pairs(["lane1.base_bet=0.00000258"], presets=True)[1] == {
+        1: ["base_bet=0.00000258"]}
+
+
 def test_keys_no_lane_may_set_are_ignored_in_a_preset():
     assert "purge_days" not in lane_source(CFG, 8, FORBIDDEN)
     assert "purge_days" not in lane_config(CFG, 8, FORBIDDEN)[0]
@@ -115,5 +125,4 @@ def test_changing_and_deleting_one_preset_at_once_is_refused():
 def test_a_bot_without_presets_leaves_them_to_its_own_parser():
     base, per_lane, block = split_registry_pairs(["preset.x.base_bet=1", "lane2.preset=x"])
     assert base == ["preset.x.base_bet=1"] and per_lane == {2: ["preset=x"]} and block == {}
-    with pytest.raises(ValueError, match="lane 1 uses the base config"):
-        split_registry_pairs(["lane1.preset=x"])
+    assert split_registry_pairs(["lane1.preset=x"])[1] == {1: ["preset=x"]}
