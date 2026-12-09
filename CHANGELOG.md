@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.20.0 - globals built on first use (2026-12-09)
+
+- `core/lazy.py` (new, stdlib only): `LazyGlobal(globals(), name, factory)` stands in for a module global and builds the real object the first time it is read, written or called, once even under threads, then writes it back over the global. The bots use it so a short read such as `--status --json` no longer loads requests, rich or curl_cffi.
+- Nothing calls it until a bot release uses it, so this release changes no running bot.
+- **Rollback:** revert this commit once no bot imports `shared.core.lazy`.
+
+**Tests**: `tests/test_core_lazy.py` (new): nothing is built before use, the global becomes the real object, calls and attribute writes are forwarded, a global patched before use is left alone, 8 racing threads build once, a failed build raises and can retry, and a module is not imported until used.
+
 ## v0.19.0 - lane 1 takes its own values (2026-12-08)
 
 - `lane_overrides` now reads lane 1's own overrides, so lane 1 runs Base, then its preset, then its own values, like every other lane.
