@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.21.0 - session box helpers (2026-12-10)
+
+- `core/session_box.py` (new, stdlib only) holds WolfBet's v2.38.0 session box helpers, so the other bots can port it:
+  - `next_phase`, `loss_room` and `floor_room`;
+  - `parse_amount`, `parse_flag`, `parse_multiple` and `parse_strategy_key`;
+  - `config_errors`.
+- Strategy numbering differs between bots, so the phase strategies come in a `PhaseKeys`:
+  - `WOLFBET_PHASE_KEYS` (1-7) is for cryptogames and duckdice.
+  - `CLASSIC_PHASE_KEYS` (1-6) is for goated, shuffle and Stake, where 7 is Rule-Based.
+- WolfBet's satoshi-rounding growth check and its Limbo payout check stay in WolfBet. They describe WolfBet's API.
+- Nothing calls the module until a bot release uses it, so this release changes no running bot.
+- **Rollback:** revert this commit once no bot imports `shared.core.session_box`.
+
+**Tests**: `tests/test_core_session_box.py` (new), with the pure cases ported from WolfBet's session box tests:
+- phases follow session profit and ignore float dust;
+- loss and floor room;
+- value parsing;
+- `config_errors` accepts usable setups and names the setting for each broken one;
+- the classic numbering refuses Rule-Based as a phase and checks Delay Martingale's loss_mult.
+
 ## v0.20.0 - globals built on first use (2026-12-09)
 
 - `core/lazy.py` (new, stdlib only): `LazyGlobal(globals(), name, factory)` stands in for a module global and builds the real object the first time it is read, written or called, once even under threads, then writes it back over the global. The bots use it so a short read such as `--status --json` no longer loads requests, rich or curl_cffi.
