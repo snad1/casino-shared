@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.21.1 - event sends wait out a slow Redis (2026-12-11)
+
+- `core/events.py`: the Redis connect timeout goes from 0.1 s to 1 s and the reply timeout from 1 s to 5 s. On a busy host the dashboard Redis sometimes takes over a second to answer, so a bot logged `events: send failed (TimeoutError)` and counted a batch as dropped that Redis often still wrote. The wait happens only in the sender thread; the betting thread never waits on Redis.
+- A Redis that is down still fails fast with `ConnectionError`, logs once a minute and backs off as before.
+- **Rollback:** revert this commit.
+
+**Tests**: `tests/test_core_events.py`: the client is built with the new timeouts.
+
 ## v0.21.0 - session box helpers (2026-12-10)
 
 - `core/session_box.py` (new, stdlib only) holds WolfBet's v2.38.0 session box helpers, so the other bots can port it:

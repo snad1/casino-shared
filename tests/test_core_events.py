@@ -16,7 +16,6 @@ import time
 import types
 
 import pytest
-
 from shared.core.events import EventPublisher, validate_events_url
 
 PREFIX = "demo"
@@ -284,7 +283,7 @@ def test_connect_gives_up_fast_but_a_late_reply_is_still_awaited(monkeypatch):
         assert pub.start()
     finally:
         pub.stop()
-    assert seen == {"socket_connect_timeout": 0.1, "socket_timeout": 1.0}
+    assert seen == {"socket_connect_timeout": 1.0, "socket_timeout": 5.0}
 
 
 def test_redis_is_not_imported_unless_started():
